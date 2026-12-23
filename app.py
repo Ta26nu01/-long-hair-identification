@@ -32,24 +32,33 @@ def predict_hair(image_path):
 
 
 # Apply assignment decision logic
-def apply_decision_logic(age, hair):
+def apply_decision_logic(age, hair, user_gender=None):
+
     if 20 <= age <= 30:
+
         if hair == "Long_Hair":
             result = "Female (Simulated Label)"
         else:
             result = "Male (Simulated Label)"
+
     else:
-        result = "Age outside target range - No hair-based label applied"
+
+        if user_gender in ["Male", "Female"]:
+            result = f"User-provided gender: {user_gender}"
+        else:
+            result = "Outside target age range - Please provide gender"
 
     return result
 
 
 # GUI prediction function
-def gui_predict(image):
+def gui_predict(image, user_gender):
+
     if image is None:
         raise gr.Error("Please upload an image first.")
 
     with tempfile.NamedTemporaryFile(suffix=".jpg") as temp:
+
         Image.fromarray(image).save(temp.name)
 
         age_result = DeepFace.analyze(
@@ -59,8 +68,14 @@ def gui_predict(image):
         )
 
         age = age_result[0]["age"]
+
         hair, confidence = predict_hair(temp.name)
-        result = apply_decision_logic(age, hair)
+
+        result = apply_decision_logic(
+            age,
+            hair,
+            user_gender
+        )
 
     return (
         age,
@@ -84,9 +99,16 @@ with gr.Blocks(theme=gr.themes.Soft()) as demo:
     with gr.Row():
 
         with gr.Column():
+
             image_input = gr.Image(
                 label="Upload Image",
                 type="numpy"
+            )
+
+            gender_input = gr.Radio(
+                choices=["Male", "Female"],
+                label="Gender (for people outside the target age range)",
+                value=None
             )
 
             predict_button = gr.Button(
@@ -95,17 +117,26 @@ with gr.Blocks(theme=gr.themes.Soft()) as demo:
             )
 
         with gr.Column():
+
             age_output = gr.Number(label="Estimated Age")
-            hair_output = gr.Textbox(label="Hair Classification")
-            confidence_output = gr.Number(label="Hair Confidence (%)")
+
+            hair_output = gr.Textbox(
+                label="Hair Classification"
+            )
+
+            confidence_output = gr.Number(
+                label="Hair Confidence (%)"
+            )
+
             result_output = gr.Textbox(
-                label="Simulated Demonstration Result"
+                label="Final Result"
             )
 
     clear_button = gr.ClearButton(
         value="Clear All",
         components=[
             image_input,
+            gender_input,
             age_output,
             hair_output,
             confidence_output,
@@ -115,7 +146,7 @@ with gr.Blocks(theme=gr.themes.Soft()) as demo:
 
     predict_button.click(
         fn=gui_predict,
-        inputs=image_input,
+        inputs=[image_input, gender_input],
         outputs=[
             age_output,
             hair_output,
@@ -126,14 +157,15 @@ with gr.Blocks(theme=gr.themes.Soft()) as demo:
 
     gr.Markdown("""
     ---
-    **Disclaimer:** Age and hair classifications are estimates and may be incorrect.
-    The age-based hair rule produces artificial demonstration labels, not actual
-    gender predictions. For people outside the target age range, no gender
-    inference is made.
+    **Disclaimer:** Age and hair classifications are estimates and may be
+    incorrect. The age-based hair rule produces artificial demonstration
+    labels, not actual gender predictions. For people outside the target
+    age range, a voluntarily provided gender label is used.
     """)
+
 
 demo.launch(
     server_name="0.0.0.0",
     server_port=int(os.environ.get("PORT", 7860)),
-    share = True
+    share=True
 )
